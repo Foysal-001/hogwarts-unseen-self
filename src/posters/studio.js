@@ -1,5 +1,5 @@
 import { panel, bindLayers } from './layers.js';
-import { crestSprite, prepareCrests } from './crests.js';
+import { crestSprite, prepareCrests, arms, monoSprite } from './crests.js';
 import { trait, houses } from '../journey/questions.js';
 import { sceneNames, layoutOrder, themes, defaults } from './catalog.js';
 import { escapeHTML, $, toast, download } from '../core/dom.js';
@@ -69,7 +69,7 @@ function studio(p) {
  <div id="styles"  role="group" aria-label="Poster layout">${layoutOrder.map((i) => `${i === layoutOrder[0] ? '<span class="collection">Editorial editions</span>' : i === 0 ? '<span class="collection">Classic editions</span>' : ''}<button id="design${i}" aria-label="${themes[p.h][i]}"><canvas id="mini${i}"></canvas>${themes[p.h][i].split('/')[0]}</button>`).join('')}</div>
  <label><span id="edition"></span><select id="theme">${layoutOrder.map((i) => `<option value="${i}" ${e.theme == i ? 'selected' : ''}>${themes[p.h][i]}</option>`).join('')}</select></label>
  <div id="crop" ${e.personal ? '' : 'hidden'}><label>Choose or replace photo<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label>
- <div id="sliders" ${photo ? '' : 'hidden'}>${range('zoom', 'Zoom', 1, 4, 0.01)}${range('x', 'Horizontal position')}${range('y', 'Vertical position')}${range('rotate', 'Rotation', -180, 180)}<button id="resetPhoto">Reset crop</button><button id="remove">Remove photo</button></div></div>
+ <div id="sliders" ${photo ? '' : 'hidden'}>${range('zoom', 'Zoom', 1, 4, 0.001)}${range('x', 'Horizontal position', -100, 100, 0.1)}${range('y', 'Vertical position', -100, 100, 0.1)}${range('rotate', 'Rotation', -180, 180, 0.1)}<button id="resetPhoto">Reset crop</button><button id="remove">Remove photo</button></div></div>
  ${field('artName', 'Name', 32)}${field('title', 'Magical title', 46)}${field('quote', 'Quotation', 100)}
  ${panel}<details id="placement"><summary>House crest &amp; position</summary>
  <label>Crest finish<select id="finish">${[
@@ -93,8 +93,8 @@ function studio(p) {
  <div class="typegrid">
  <label>Typeface<select id="face">${['Classic serif', 'Modern sans', 'Typewriter', 'Book italic'].map((s, i) => `<option value="${i}" ${e.face == i ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
  <label>Alignment<select id="align">${['Layout default', 'Left', 'Center', 'Right'].map((s, i) => `<option value="${i}" ${e.align == i ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
- ${range('nameSize', 'Name size (%)', 55, 110)}${range('titleSize', 'Title size (%)', 60, 110)}
- ${range('quoteSize', 'Quote size (%)', 65, 106)}${range('spacing', 'Letter spacing', 0, 4, 0.25)}
+ ${range('nameSize', 'Name size (%)', 55, 110, 0.1)}${range('titleSize', 'Title size (%)', 60, 110, 0.1)}
+ ${range('quoteSize', 'Quote size (%)', 65, 106, 0.1)}${range('spacing', 'Letter spacing', 0, 4, 0.01)}
  <label><input id="strong" type="checkbox" ${e.strong ? 'checked' : ''}> Bold name</label>
  <label><input id="caps" type="checkbox" ${e.caps ? 'checked' : ''}> Uppercase name</label>
  <label><input id="tint" type="checkbox" ${e.tint ? 'checked' : ''}> Custom text color</label>
@@ -111,50 +111,164 @@ function studio(p) {
   $('artName').value = e.name;
   const preview = $('poster'),
     grip = $('crestGrip');
+
+  // Keep the export model exact. A separate, fixed-size crest bitmap moves
+  // over the preview via a compositor transform, without repainting the art.
+  const badge = document.createElement('canvas');
+  badge.width = 199;
+  badge.height = 248;
+  badge.style.cssText = 'display:block;pointer-events:none';
+  grip.append(badge);
+  Object.assign(grip.style, {
+    left: '0',
+    top: '0',
+    display: 'grid',
+    placeItems: 'center',
+    willChange: 'transform',
+  });
+  const markX = $('markX'),
+    markY = $('markY');
+  const screen = Object.create(e, { crest: { value: false } });
   let drag = null,
     frame = 0,
     settle,
-    redraw = false;
-  const syncText = bindLayers(preview, e, () => queue(false));
+    redraw = false,
+    draft = false,
+    paused = false,
+    pendingGallery = false;
+  let sx = 1,
+    sy = 1,
+    originX = 0,
+    originY = 0,
+    lastFinish;
+  let source = null,
+    small = null;
+  let syncRequired = false,
+    rangeInput = false;
+  const syncText = bindLayers(preview, e, () => {
+    syncRequired ||= !rangeInput;
+    queue(false);
+  });
+  // The native thumb already tracks input. Avoid writing the same value
+  // back during a drag, especially on touch devices.
+  for (const input of [$('textX'), $('textY')]) {
+    const handler = input.oninput;
+    input.oninput = (ev) => {
+      rangeInput = true;
+      try {
+        handler(ev);
+      } finally {
+        rangeInput = false;
+      }
+    };
+  }
+  const editorPane = preview.closest('.editor');
+  for (const slider of editorPane.querySelectorAll('input[type=range]')) {
+    slider.style.touchAction = 'pan-y';
+    slider.style.paddingInline = '0';
+    // Longer tracks give small pointer movements finer positional control.
+    slider.closest('label').style.gridColumn = '1 / -1';
+    if (['textX', 'textY', 'markX', 'markY'].includes(slider.id)) slider.step = '0.1';
+  }
+  // Keep the interaction texture modest even for multi-megapixel uploads.
+  function proxy() {
+    if (!photo || !e.personal) return null;
+    if (source === photo) return small;
+    source = photo;
+    const k = Math.min(1, 1024 / Math.max(photo.width, photo.height));
+    if (k === 1) return (small = photo);
+    small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(photo.width * k));
+    small.height = Math.max(1, Math.round(photo.height * k));
+    small.getContext('2d').drawImage(photo, 0, 0, small.width, small.height);
+    return small;
+  }
+  const dirtyLayouts = new Set();
+  function deferWork() {
+    dirtyLayouts.add(+e.theme);
+    if (!paused) {
+      paused = true;
+      if (thumbFrame) {
+        cancelAnimationFrame(thumbFrame);
+        thumbFrame = 0;
+        pendingGallery = true;
+      }
+    }
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      if (!preview.isConnected) return;
+      paused = false;
+      if (draft) draw();
+      if (pendingGallery) {
+        pendingGallery = false;
+        thumbs();
+      } else
+        for (const theme of dirtyLayouts)
+          renderPoster($('mini' + theme), p, { ...e, theme }, proxy(), 0.32);
+      dirtyLayouts.clear();
+    }, 220);
+  }
   function queue(full) {
     redraw ||= full;
-    if (!frame)
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (!preview.isConnected) return;
-        if (redraw) {
-          redraw = false;
-          draw();
-        } else {
-          preview.compose();
-          syncMark();
-          syncText();
-        }
-      });
-    clearTimeout(settle);
-    const id = e.theme;
-    settle = setTimeout(() => {
-      if (preview.isConnected) renderPoster($('mini' + id), p, { ...e, theme: id }, photo, 0.32);
-    }, 170);
+    deferWork();
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!preview.isConnected) return;
+      if (redraw) {
+        redraw = false;
+        draft = true;
+        renderPoster(
+          preview,
+          p,
+          screen,
+          proxy(),
+          Math.min(0.8, Math.max(0.4, Math.ceil(sx * 10) / 10)),
+          true,
+        );
+      } else {
+        preview.compose();
+        if (syncRequired) syncText();
+        syncRequired = false;
+      }
+    });
   }
-
+  function translateMark() {
+    const { x, y } = preview.mark;
+    grip.style.transform =
+      'translate3d(' +
+      (originX + x * sx) +
+      'px,' +
+      (originY + y * sy) +
+      'px,0) translate(-50%,-50%)';
+  }
+  function measureMark() {
+    if (!preview.mark) return;
+    const { rx, ry, size } = preview.mark;
+    const box = preview.getBoundingClientRect(),
+      parent = preview.offsetParent.getBoundingClientRect();
+    sx = box.width / 600;
+    sy = box.height / 900;
+    originX = box.left - parent.left;
+    originY = box.top - parent.top;
+    grip.style.width = Math.max(42, rx * 2 * sx) + 'px';
+    grip.style.height = Math.max(42, ry * 2 * sy) + 'px';
+    badge.style.width = size * 0.92 * sx + 'px';
+    badge.style.height = ((size * 0.92 * 248) / 199) * sy + 'px';
+    translateMark();
+  }
   function syncMark() {
     const { x, y, rx, ry } = preview.mark;
-    const w = preview.offsetWidth / 600,
-      h = preview.offsetHeight / 900;
-    Object.assign(grip.style, {
-      left: preview.offsetLeft + x * w + 'px',
-      top: preview.offsetTop + y * h + 'px',
-      width: Math.max(42, rx * 2 * w) + 'px',
-      height: Math.max(42, ry * 2 * h) + 'px',
-    });
-    grip.hidden = !e.crest;
-    for (const [key, margin, max, val] of [
-      ['markX', rx, 600, x],
-      ['markY', ry, 900, y],
-    ]) {
-      Object.assign($(key), { min: margin, max: max - margin, value: val, disabled: !e.crest });
+    if (lastFinish !== e.finish) {
+      const ctx = badge.getContext('2d');
+      ctx.clearRect(0, 0, 199, 248);
+      arms(ctx, p.h, 0, 0, 199, e.finish === 'original' ? crestSprite : monoSprite(e.finish));
+      lastFinish = e.finish;
     }
+    grip.style.display = e.crest ? 'grid' : 'none';
+    measureMark();
+    Object.assign(markX, { min: rx, max: 600 - rx, value: x, disabled: !e.crest });
+    Object.assign(markY, { min: ry, max: 900 - ry, value: y, disabled: !e.crest });
     $('defaultMark').disabled = !e.crest || !e.positions[e.theme];
     $('finish').disabled = !e.crest;
     $('moveHint').textContent = e.crest
@@ -163,13 +277,21 @@ function studio(p) {
   }
   function moveMark(x, y) {
     const { rx, ry } = preview.mark;
-    e.positions[e.theme] = {
-      x: Math.round(Math.max(rx, Math.min(600 - rx, x))),
-      y: Math.round(Math.max(ry, Math.min(900 - ry, y))),
+    const position = {
+      x: Math.max(rx, Math.min(600 - rx, x)),
+      y: Math.max(ry, Math.min(900 - ry, y)),
     };
-    queue(false);
+    e.positions[e.theme] = position;
+    preview.mark = { ...preview.mark, ...position };
+    translateMark();
+    if (drag) {
+      markX.value = position.x;
+      markY.value = position.y;
+    }
+    if ($('defaultMark').disabled) $('defaultMark').disabled = false;
+    deferWork();
   }
-  $('markX').oninput = $('markY').oninput = () => moveMark(+$('markX').value, +$('markY').value);
+  markX.oninput = markY.oninput = () => moveMark(+markX.value, +markY.value);
   $('defaultMark').onclick = () => {
     delete e.positions[e.theme];
     draw();
@@ -203,13 +325,14 @@ function studio(p) {
         observer.disconnect();
         return;
       }
-      syncMark();
+      measureMark();
     });
     observer.observe(preview);
     observer.observe(preview.parentElement);
   }
 
   function draw() {
+    syncRequired = false;
     $('edition').textContent = e.personal
       ? 'Personal portrait'
       : sceneNames[e.scene === 'auto' ? defaults[+e.theme] : +e.scene];
@@ -217,7 +340,15 @@ function studio(p) {
       e.personal && !photo
         ? 'Choose a photo to see your portrait. The illustration is a preview.'
         : '';
-    renderPoster(preview, p, e, photo, 1.5, true);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    redraw = false;
+    draft = false;
+    if (!photo) {
+      source = null;
+      small = null;
+    }
+    renderPoster(preview, p, screen, photo, 1.5, true);
     syncText();
     syncMark();
     for (let i = 0; i < themes[p.h].length; i++)
@@ -226,14 +357,19 @@ function studio(p) {
   let refresh,
     thumbFrame = 0;
   function thumbs() {
+    if (paused) {
+      pendingGallery = true;
+      return;
+    }
     cancelAnimationFrame(thumbFrame);
     const order = [...layoutOrder];
     function batch() {
+      thumbFrame = 0;
       if (!preview.isConnected) return;
       const start = performance.now();
       do {
         const i = order.shift();
-        renderPoster($('mini' + i), p, { ...e, theme: i }, photo, 0.32);
+        renderPoster($('mini' + i), p, { ...e, theme: i }, proxy(), 0.32);
       } while (order.length && performance.now() - start < 5);
       if (order.length) thumbFrame = requestAnimationFrame(batch);
     }
@@ -284,8 +420,12 @@ function studio(p) {
       if (k === 'inkColor') $('tint').checked = e.tint = true;
       e[k === 'artName' ? 'name' : k] =
         t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value;
-      if (t.type === 'range') queue(true);
-      else draw();
+      if (t.type === 'range') {
+        clearTimeout(refresh);
+        pendingGallery = true;
+        queue(true);
+        return;
+      } else draw();
       if (k !== 'theme') {
         clearTimeout(refresh);
         refresh = setTimeout(() => {
