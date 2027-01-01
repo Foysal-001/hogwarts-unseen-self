@@ -21,6 +21,92 @@ function resetPoster(clear = false) {
     uploading = false;
   }
 }
+// The native range is still the value, focus and keyboard control.
+// On desktop, align mouse coordinates to a known 16px thumb and capture
+// the pointer. One drag keeps its initial geometry and grab point.
+function desktopRanges(pane, hold, release) {
+  const css = document.createElement('style');
+  css.textContent = `
+    @media (any-pointer:fine) {
+      .editor input[type=range].mouseRange {
+        appearance:none; box-sizing:border-box; display:block; height:28px;
+        border:0; background:transparent; padding:0; cursor:grab;
+        user-select:none; -webkit-user-select:none;
+      }
+      .editor .mouseRange:active{cursor:grabbing}
+      .editor .mouseRange:disabled{opacity:.5;cursor:default}
+      .mouseRange::-webkit-slider-runnable-track {
+        height:5px;border-radius:4px;background:linear-gradient(to right,var(--gold) var(--fill),#595b62 var(--fill));
+      }
+      .mouseRange::-webkit-slider-thumb {
+        appearance:none;width:16px;height:16px;border-radius:50%;margin-top:-5.5px;background:var(--gold);
+      }
+      .mouseRange::-moz-range-track {height:5px;border-radius:4px;background:#595b62}
+      .mouseRange::-moz-range-progress {height:5px;border-radius:4px;background:var(--gold)}
+      .mouseRange::-moz-range-thumb {width:16px;height:16px;border:0;border-radius:50%;background:var(--gold)}
+    }
+  `;
+  pane.append(css);
+  const ranges = [...pane.querySelectorAll('input[type=range]')];
+  const fraction = (input) =>
+    (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min) || 1);
+  function paint(input) {
+    const fill = 100 * fraction(input) + '%';
+    if (input.style.getPropertyValue('--fill') !== fill) input.style.setProperty('--fill', fill);
+  }
+  function sync() {
+    for (const input of ranges) paint(input);
+  }
+  for (const input of ranges) {
+    input.classList.add('mouseRange');
+    input.addEventListener('input', () => paint(input));
+    let mouse;
+    function move(ev) {
+      if (ev.pointerId !== mouse?.id) return;
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - mouse.left - mouse.offset) / mouse.span));
+      const value = input.value;
+      input.valueAsNumber = mouse.min + ratio * mouse.range;
+      if (input.value !== value) input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function end(ev) {
+      if (!mouse || (ev.pointerId != null && ev.pointerId !== mouse.id)) return;
+      if (ev.type === 'pointerup') move(ev);
+      const { id, initial } = mouse;
+      mouse = null;
+      window.removeEventListener('blur', end);
+      if (input.hasPointerCapture(id)) input.releasePointerCapture(id);
+      release(id);
+      if (initial !== input.value) input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    input.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType !== 'mouse' || !ev.isPrimary || ev.button !== 0 || input.disabled) return;
+      const box = input.getBoundingClientRect(),
+        span = box.width - 16;
+      if (span <= 0) return;
+      ev.preventDefault();
+      input.focus({ preventScroll: true });
+      const left = box.left + 8,
+        delta = ev.clientX - (left + span * fraction(input));
+      mouse = {
+        id: ev.pointerId,
+        left,
+        span,
+        offset: Math.abs(delta) <= 8 ? delta : 0,
+        min: +input.min,
+        range: input.max - input.min,
+        initial: input.value,
+      };
+      hold(ev.pointerId);
+      input.setPointerCapture(ev.pointerId);
+      window.addEventListener('blur', end);
+      if (mouse.offset === 0) move(ev);
+    });
+    input.addEventListener('pointermove', move);
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      input.addEventListener(event, end);
+  }
+  return sync;
+}
 function studio(p) {
   if (!crestSprite) prepareCrests();
   const typeDefaults = {
@@ -170,6 +256,35 @@ function studio(p) {
     slider.closest('label').style.gridColumn = '1 / -1';
     if (['textX', 'textY', 'markX', 'markY'].includes(slider.id)) slider.step = '0.1';
   }
+  // An idle pointer is still a live drag. Never restore high resolution
+  // or start a gallery batch until its button actually comes up.
+  let held = null;
+  const syncRanges = desktopRanges(
+    editorPane,
+    (id) => {
+      held = id;
+      deferWork();
+    },
+    (id) => {
+      if (held === id) {
+        held = null;
+        deferWork();
+      }
+    },
+  );
+  $('layer').addEventListener('change', syncRanges);
+  for (const el of [grip, preview]) {
+    el.addEventListener('gotpointercapture', (ev) => {
+      held = ev.pointerId;
+      deferWork();
+    });
+    el.addEventListener('lostpointercapture', (ev) => {
+      if (held === ev.pointerId) {
+        held = null;
+        deferWork();
+      }
+    });
+  }
   // Keep the interaction texture modest even for multi-megapixel uploads.
   function proxy() {
     if (!photo || !e.personal) return null;
@@ -195,10 +310,12 @@ function studio(p) {
       }
     }
     clearTimeout(settle);
+    if (held !== null) return;
     settle = setTimeout(() => {
       if (!preview.isConnected) return;
       paused = false;
       if (draft) draw();
+      else syncRanges();
       if (pendingGallery) {
         pendingGallery = false;
         thumbs();
@@ -223,12 +340,15 @@ function studio(p) {
           p,
           screen,
           proxy(),
-          Math.min(0.8, Math.max(0.4, Math.ceil(sx * 10) / 10)),
+          Math.min(held === null ? 0.8 : 0.6, Math.max(0.4, Math.ceil(sx * 10) / 10)),
           true,
         );
       } else {
         preview.compose();
-        if (syncRequired) syncText();
+        if (syncRequired) {
+          syncText();
+          syncRanges();
+        }
         syncRequired = false;
       }
     });
@@ -287,6 +407,7 @@ function studio(p) {
     if (drag) {
       markX.value = position.x;
       markY.value = position.y;
+      syncRanges();
     }
     if ($('defaultMark').disabled) $('defaultMark').disabled = false;
     deferWork();
@@ -351,6 +472,7 @@ function studio(p) {
     renderPoster(preview, p, screen, photo, 1.5, true);
     syncText();
     syncMark();
+    syncRanges();
     for (let i = 0; i < themes[p.h].length; i++)
       $('design' + i).setAttribute('aria-pressed', i === +e.theme);
   }
