@@ -1,0 +1,235 @@
+.admission,
+.admission-result {
+  width: min(94vw, 850px);
+}
+.paper {
+  --gold: #593219;
+  color-scheme: light;
+  background: radial-gradient(ellipse, #fffaf0, #f7edd7 75%, #ebd9b4);
+  color: #251c13;
+  border: 4px double #8d6837;
+  outline: 1px solid #a78651;
+  outline-offset: -11px;
+  padding: clamp(24px, 4vw, 50px);
+  box-shadow: 0 15px 60px #0009;
+  text-align: left;
+  font:
+    17px/1.45 Georgia,
+    serif;
+  --muted: #45341f;
+}
+.mast {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  text-align: center;
+  padding-bottom: 18px;
+  border-bottom: 3px double #765531;
+}
+.seal {
+  width: clamp(128px, 17vw, 176px);
+  aspect-ratio: 1;
+  background: #24170c;
+  mask: var(--seal) center/contain no-repeat;
+  flex: none;
+}
+.mast h1 {
+  font-size: clamp(32px, 4.6vw, 56px);
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  margin: 0;
+}
+.mast div {
+  font-size: clamp(16px, 2.2vw, 23px);
+}
+.paper small,
+.paper b {
+  color: #492816;
+}
+.mast small {
+  display: block;
+  margin-top: 12px;
+  letter-spacing: 0.19em;
+  font-weight: 600;
+}
+.paper h2 {
+  font-size: 28px;
+  color: #481b13;
+  margin: 16px 0;
+}
+.paper .note {
+  font:
+    14px/1.5 Arial,
+    sans-serif;
+  text-align: center;
+  margin: 16px auto 0;
+}
+.steps {
+  display: flex;
+  gap: 6px;
+  margin: 16px auto;
+}
+.steps span {
+  height: 4px;
+  background: #d6c7aa;
+  flex: 1;
+}
+.steps .filled {
+  background: #74271f;
+}
+.ad-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.paper label {
+  font: 16px/1.35 Georgia;
+  color: #21190f;
+  margin: 0;
+}
+.paper label small {
+  font: 13px Arial;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.paper label:has(textarea),
+.ad-grid label:first-child:nth-last-child(odd) {
+  grid-column: 1/-1;
+}
+.paper :is(input:not([type='checkbox']), select, textarea) {
+  display: block;
+  background: #fffdf6;
+  color: #1f170e;
+  border: 1px solid #907653;
+  border-bottom: 2px solid #715535;
+  font: 17px Georgia;
+  min-height: 48px;
+  margin-top: 6px;
+  resize: vertical;
+}
+.paper :focus-visible {
+  outline: 2px solid #74271f;
+  outline-offset: 2px;
+}
+.paper button {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.paper .primary {
+  background: #59201d;
+  color: white;
+  box-shadow: none;
+}
+.paper .primary:hover {
+  background: #391010;
+}
+.paper .actions {
+  margin-top: 18px;
+}
+#ad-error {
+  color: #881515;
+  font: 16px Arial;
+  margin: 14px 0;
+}
+.doc-row {
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dotted #b29e7e;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+.doc-row b {
+  font-weight: bold;
+}
+.doc-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 12px 0 20px;
+  font: 13px Arial;
+}
+.closing {
+  margin-top: 28px;
+  text-align: center;
+  break-inside: avoid;
+}
+@media (max-width: 600px) {
+  .mast {
+    display: block;
+  }
+  .seal {
+    margin: auto;
+    width: 120px;
+  }
+  .mast small {
+    margin-top: 6px;
+  }
+  .ad-grid,
+  .doc-row {
+    grid-template-columns: 1fr;
+  }
+  .doc-row {
+    gap: 2px;
+  }
+  .paper h2 {
+    font-size: 23px;
+  }
+  .paper .actions {
+    gap: 6px;
+  }
+  .paper button {
+    padding: 12px;
+  }
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+  body:has(.admission-result) {
+    background: white;
+  }
+  body:has(.admission-result) > :not(main),
+  .admission-result > :not(article) {
+    display: none !important;
+  }
+  main,
+  .admission-result {
+    width: 100%;
+    padding: 0;
+    display: block;
+    animation: none !important;
+  }
+  .paper {
+    box-shadow: none;
+    background: white;
+    padding: 8mm;
+    font-size: 11pt;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  .mast {
+    display: flex;
+  }
+  .mast h1 {
+    font-size: 32pt;
+  }
+  .seal {
+    width: 33mm;
+    margin: 0;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .paper h2 {
+    break-after: avoid;
+    font-size: 15pt;
+    margin: 12px 0 4px;
+  }
+  .doc-row {
+    grid-template-columns: 36% 1fr;
+    padding: 4px 0;
+  }
+}

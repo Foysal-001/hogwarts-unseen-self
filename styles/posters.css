@@ -1,0 +1,78 @@
+@font-face {
+  font-family: Bodoni;
+  src: url('../assets/fonts/bodoni-moda.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: Condensed;
+  src: url('../assets/fonts/barlow-condensed.woff2') format('woff2');
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: DM;
+  src: url('../assets/fonts/dm-sans.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+#styles .collection {
+  grid-column: 1/-1;
+  text-align: left;
+  margin: 14px 0 4px;
+  letter-spacing: 0.14em;
+  font:
+    11px DM,
+    Arial;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+#styles canvas {
+  aspect-ratio: 2/3;
+}
+#styles button[aria-pressed='true'] {
+  outline: 1px solid var(--gold);
+}
+.award #personalWall {
+  font-size: 12px;
+  color: var(--foil);
+  padding: 12px;
+}
+#layers {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  margin: 16px 0;
+}
+#layers summary {
+  color: #efd19f;
+  cursor: pointer;
+  font: 21px Georgia;
+}
+#layers .note {
+  margin: 10px 0;
+}
+#layers button {
+  padding: 12px;
+}
+#poster.movingText {
+  touch-action: none;
+}
+#poster {
+  aspect-ratio: 2/3;
+}
+#crestGrip {
+  transition: none;
+}
+.editor button:active {
+  transform: none;
+}
+.editor {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::after,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
