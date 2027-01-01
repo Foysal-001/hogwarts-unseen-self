@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta
+      name="description"
+      content="Discover your Hogwarts house, Patronus and wand. Design a portrait poster or create your own school admission record."
+    />
+    <meta name="theme-color" content="#080e19" />
+    <meta property="og:title" content="Hogwarts · The Unseen Self" />
+    <meta
+      property="og:description"
+      content="Take your seat beneath the Sorting Hat. Discover your house, Patronus and wand, then make your own poster."
+    />
+    <meta property="og:type" content="website" />
+    <title>Hogwarts · The Unseen Self</title>
+    <link rel="icon" type="image/png" sizes="128x128" href="./assets/favicon.png" />
+    <link rel="preload" as="image" href="./assets/images/castle.webp" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/interface.css" />
+    <link rel="stylesheet" href="./styles/admission.css" />
+    <link rel="stylesheet" href="./styles/journey.css" />
+    <link rel="stylesheet" href="./styles/posters.css" />
+  </head>
+  <body>
+    <div id="sky"></div>
+    <div id="veil"></div>
+    <div id="journey" aria-hidden="true"><canvas id="lake"></canvas></div>
+    <div id="glow"></div>
+    <div id="dust"></div>
+    <header>
+      <button class="brand" id="homeLink" type="button" aria-label="Return to home screen">
+        Hogwarts
+      </button>
+      <div class="tools">
+        <button id="sound" aria-label="Ambient sound">
+          <svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6" /></svg
+          ><span>Sound off</span></button
+        ><button id="settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 6h5m4 0h11M2 17h11m4 0h5" />
+            <circle cx="9" cy="6" r="2.5" />
+            <circle cx="15" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main tabindex="-1"><p class="serif" role="status">Opening Hogwarts…</p></main>
+    <footer>
+      <span class="signature">Foysal</span>
+      <div id="nav"></div>
+    </footer>
+    <div role="status" id="status"></div>
+    <dialog id="prefs">
+      <h2>Preferences</h2>
+      <label><input type="checkbox" id="reduce" /> Reduce motion</label>
+      <p class="note">
+        Reloading or closing the page clears your answers, photos and form entries.
+      </p>
+      <div class="actions">
+        <button id="reset">Restart</button><button id="clear">Clear this session</button
+        ><button class="primary" id="closePrefs">Done</button>
+      </div>
+    </dialog>
+    <script type="module" src="./src/main.js"></script>
+    <script>
+      if (location.protocol === 'file:')
+        document.querySelector('main').textContent =
+          'Open this project through a local web server. On Windows, run start-windows.bat from the extracted folder. See README.md for other options.';
+    </script>
+  </body>
+</html>
